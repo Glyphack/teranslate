@@ -1,32 +1,158 @@
 <!doctype html>
 <html lang="en">
-	<head>
-		<meta charset="UTF-8" />
-		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-		<title>Hello, World!</title>
-	</head>
-	<body>
-		<h1 id="heading"></h1>
-		<p>This page comes from a static asset stored at `public/index.html` as configured in `wrangler.jsonc`.</p>
-		<button id="button" type="button">Fetch a random UUID</button>
-		<output id="random" for="button"></output>
-		<script>
-			fetch('/message')
-				.then((resp) => resp.text())
-				.then((text) => {
-					const h1 = document.getElementById('heading');
-					h1.textContent = text;
-				});
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Teranslate — 3-way Translator</title>
+    <style>
+      :root { --bg:#0b0c10; --panel:#12141a; --muted:#8aa0b3; --text:#dbe5ef; --accent:#4f8cff; --border:#223043; }
+      * { box-sizing: border-box; }
+      body { margin:0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji"; background:var(--bg); color:var(--text); }
+      header { padding: 20px; text-align:center; }
+      header h1 { margin:0; font-size: 20px; }
+      header p { margin:6px 0 0; color: var(--muted); font-size: 13px; }
+      .container { max-width: 1100px; margin: 0 auto; padding: 12px 16px 40px; }
+      .grid { display:grid; gap: 14px; grid-template-columns: repeat(3, 1fr); }
+      @media (max-width: 1000px) { .grid { grid-template-columns: 1fr; } }
+      .card { background: var(--panel); border:1px solid var(--border); border-radius: 10px; display:flex; flex-direction: column; }
+      .card header { padding: 10px 12px; display:flex; align-items:center; justify-content: space-between; border-bottom:1px solid var(--border); }
+      .card header .title { font-size: 13px; color: var(--muted); }
+      select { background: #0f1320; color: var(--text); border:1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 13px; }
+      textarea { width: 100%; min-height: 220px; padding: 12px; resize: vertical; border:0; outline:0; background: transparent; color: var(--text); font-size: 14px; line-height: 1.4; }
+      .footer { padding: 10px 12px; display:flex; align-items:center; justify-content: space-between; border-top:1px solid var(--border); }
+      .btn { background: var(--accent); border: none; color: white; padding: 8px 12px; border-radius: 8px; cursor: pointer; font-size: 14px; }
+      .btn[disabled] { opacity: 0.6; cursor: default; }
+      .muted { color: var(--muted); font-size: 12px; }
+      .row { display:flex; align-items:center; gap: 8px; }
+      .tiny { font-size: 11px; }
+      .note { color: var(--muted); font-size: 12px; margin-top:10px; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Teranslate</h1>
+      <p>Type in any box, pick languages, then translate into the other two.</p>
+    </header>
+    <div class="container">
+      <div class="grid" id="grid">
+        
+        <section class="card" data-idx="0">
+          <header>
+            <div class="title">Language 1</div>
+            <div class="row">
+              <label for="lang-0" class="tiny muted">Choose</label>
+              <select id="lang-0"></select>
+            </div>
+          </header>
+          <textarea id="text-0" placeholder="Type here in selected language..."></textarea>
+          <div class="footer">
+            <span class="muted tiny" id="status-0"></span>
+            <button class="btn" id="btn-0">Translate from this</button>
+          </div>
+        </section>
 
-			const button = document.getElementById("button");
-			button.addEventListener("click", () => {
-				fetch('/random')
-					.then((resp) => resp.text())
-					.then((text) => {
-						const random = document.getElementById('random');
-						random.textContent = text;
-					});
-			});
-		</script>
-	</body>
-</html>
+        <section class="card" data-idx="1">
+          <header>
+            <div class="title">Language 2</div>
+            <div class="row">
+              <label for="lang-1" class="tiny muted">Choose</label>
+              <select id="lang-1"></select>
+            </div>
+          </header>
+          <textarea id="text-1" placeholder="Type here in selected language..."></textarea>
+          <div class="footer">
+            <span class="muted tiny" id="status-1"></span>
+            <button class="btn" id="btn-1">Translate from this</button>
+          </div>
+        </section>
+
+        <section class="card" data-idx="2">
+          <header>
+            <div class="title">Language 3</div>
+            <div class="row">
+              <label for="lang-2" class="tiny muted">Choose</label>
+              <select id="lang-2"></select>
+            </div>
+          </header>
+          <textarea id="text-2" placeholder="Type here in selected language..."></textarea>
+          <div class="footer">
+            <span class="muted tiny" id="status-2"></span>
+            <button class="btn" id="btn-2">Translate from this</button>
+          </div>
+        </section>
+
+      </div>
+      <p class="note">API key is stored securely via Cloudflare Secrets.</p>
+    </div>
+
+    <script>
+      const languages = [
+        "English","Persian","Dutch","Spanish","French","German","Arabic","Chinese","Japanese","Russian","Hindi","Italian","Portuguese","Korean","Turkish","Urdu","Greek"
+      ];
+      const defaultLangs = ["English","Persian","Dutch"];
+      const selects = [0,1,2].map(i => document.getElementById('lang-'+i));
+      const areas = [0,1,2].map(i => document.getElementById('text-'+i));
+      const buttons = [0,1,2].map(i => document.getElementById('btn-'+i));
+      const statuses = [0,1,2].map(i => document.getElementById('status-'+i));
+
+      function populateSelect(sel) {
+        sel.innerHTML = languages.map(l => `<option value="${l}">${l}</option>`).join('');
+      }
+      selects.forEach(populateSelect);
+      selects.forEach((sel, i) => {
+        const opts = Array.from(sel.options);
+        const def = defaultLangs[i] || opts[0].value;
+        const found = opts.find(o => o.value === def) || opts[i] || opts[0];
+        if (found) sel.value = found.value;
+      });
+
+      buttons.forEach((btn, i) => {
+        btn.addEventListener('click', () => translateFrom(i));
+      });
+
+      function setBusy(busy, idx) {
+        if (idx == null) {
+          buttons.forEach(b => b.disabled = busy);
+        } else {
+          buttons[idx].disabled = busy;
+        }
+      }
+
+      async function translateFrom(idx) {
+        const text = areas[idx].value.trim();
+        const src = selects[idx].value;
+        const otherIdx = [0,1,2].filter(j => j !== idx);
+        const targets = otherIdx.map(j => selects[j].value);
+
+        if (!text) {
+          alert('Please enter text to translate.');
+          return;
+        }
+
+        setBusy(true, idx);
+        statuses[idx].textContent = 'Translating…';
+        try {
+          const res = await fetch('/translate', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ text, sourceLang: src, targetLangs: targets })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || 'Translation failed');
+          const tmap = data.translations || {};
+          otherIdx.forEach((j, k) => {
+            const lang = targets[k];
+            if (typeof tmap[lang] === 'string') areas[j].value = tmap[lang];
+          });
+          statuses[idx].textContent = 'Done';
+        } catch (err) {
+          console.error(err);
+          statuses[idx].textContent = 'Error: ' + (err?.message || String(err));
+        } finally {
+          setBusy(false, idx);
+          setTimeout(() => { if (statuses[idx].textContent === 'Done') statuses[idx].textContent = ''; }, 1500);
+        }
+      }
+    </script>
+  </body>
+  </html>
